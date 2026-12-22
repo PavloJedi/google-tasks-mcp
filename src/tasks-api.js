@@ -14,9 +14,26 @@ const TOKENS_PATH = join(ROOT, ".tokens.json");
 const CREDS_PATH = join(ROOT, ".credentials.json");
 
 // ─── Build authenticated client ──────────────────────────────────────────────
+// Two ways to provide credentials:
+//   1. Env vars (remote deploy, e.g. Railway):
+//      GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN
+//   2. Files (local): .credentials.json + .tokens.json (created by `npm run auth`)
+let cachedClient = null;
+
 function buildClient() {
-  if (!existsSync(CREDS_PATH)) throw new Error("Missing .credentials.json — run: node src/auth.js");
-  if (!existsSync(TOKENS_PATH)) throw new Error("Missing .tokens.json — run: node src/auth.js");
+  if (cachedClient) return cachedClient;
+
+  const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN } = process.env;
+
+  if (GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET && GOOGLE_REFRESH_TOKEN) {
+    const auth = new google.auth.OAuth2(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
+    auth.setCredentials({ refresh_token: GOOGLE_REFRESH_TOKEN });
+    cachedClient = google.tasks({ version: "v1", auth });
+    return cachedClient;
+  }
+
+  if (!existsSync(CREDS_PATH)) throw new Error("Missing .credentials.json (or GOOGLE_* env vars) — run: npm run auth");
+  if (!existsSync(TOKENS_PATH)) throw new Error("Missing .tokens.json (or GOOGLE_* env vars) — run: npm run auth");
 
   const creds = JSON.parse(readFileSync(CREDS_PATH, "utf-8"));
   const { client_id, client_secret } = creds.installed || creds.web;
@@ -31,7 +48,8 @@ function buildClient() {
     writeFileSync(TOKENS_PATH, JSON.stringify(merged, null, 2));
   });
 
-  return google.tasks({ version: "v1", auth });
+  cachedClient = google.tasks({ version: "v1", auth });
+  return cachedClient;
 }
 
 // ─── API methods ─────────────────────────────────────────────────────────────

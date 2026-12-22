@@ -92,6 +92,43 @@ Any agent that supports MCP (stdio transport):
 
 ---
 
+## Remote deploy (Railway) + Claude custom connector
+
+`npm start` runs the HTTP version (`src/http.js`, Streamable HTTP transport).
+Credentials come from env vars instead of files.
+
+### 1. Get a refresh token (once, on your laptop)
+
+1. In Google Cloud: enable **Tasks API**, create an **OAuth client ID** of type **Desktop app**, save it as `.credentials.json`.
+2. **OAuth consent screen → Publish app** (status "In production"). In "Testing" mode Google expires refresh tokens after 7 days.
+   You'll see an "unverified app" warning on login: **Advanced → Go to … (unsafe)**. It's your own app, that's fine.
+3. `npm install && npm run auth` → approve in the browser. The script prints `GOOGLE_CLIENT_ID` and `GOOGLE_REFRESH_TOKEN`.
+
+### 2. Deploy
+
+Railway → **New Project → Deploy from GitHub repo** → this repo. Variables:
+
+| Variable | Value |
+|----------|-------|
+| `MCP_SECRET` | long random string, e.g. `openssl rand -hex 32` |
+| `GOOGLE_CLIENT_ID` | from `.credentials.json` |
+| `GOOGLE_CLIENT_SECRET` | from `.credentials.json` |
+| `GOOGLE_REFRESH_TOKEN` | printed by `npm run auth` |
+
+Then **Settings → Networking → Generate Domain**. Check `https://<domain>/health` → `{"ok":true}`.
+
+### 3. Add to Claude
+
+**Settings → Connectors → Add custom connector**, URL:
+
+```
+https://<domain>/mcp/<MCP_SECRET>
+```
+
+The secret in the path is the only protection: anyone with the URL can read and edit your tasks. Keep it private; to revoke, change `MCP_SECRET`.
+
+---
+
 ## Example prompts for your agent
 
 ```
@@ -108,7 +145,9 @@ Any agent that supports MCP (stdio transport):
 ```
 google-tasks-mcp/
 ├── src/
-│   ├── index.js          — MCP server (tools + handlers)
+│   ├── server.js         — MCP server (tools + handlers)
+│   ├── index.js          — stdio entry (local agents)
+│   ├── http.js           — HTTP entry (remote deploy)
 │   ├── auth.js           — OAuth2 one-time setup
 │   └── tasks-api.js      — Google Tasks API wrapper
 ├── .credentials.json     — (gitignored) your OAuth credentials

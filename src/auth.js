@@ -61,6 +61,14 @@ const server = createServer(async (req, res) => {
     writeFileSync(TOKENS_PATH, JSON.stringify(tokens, null, 2));
     res.end("<h2>✅ Authorization successful! You can close this tab.</h2>");
     console.log("\n✅ Tokens saved to .tokens.json — MCP server is ready.\n");
+    if (tokens.refresh_token) {
+      console.log("For a remote deploy (Railway), set these variables:");
+      console.log(`  GOOGLE_CLIENT_ID=${client_id}`);
+      console.log(`  GOOGLE_CLIENT_SECRET=<from .credentials.json>`);
+      console.log(`  GOOGLE_REFRESH_TOKEN=${tokens.refresh_token}\n`);
+    } else {
+      console.log("⚠️  No refresh_token returned. Remove the app at https://myaccount.google.com/permissions and run again.\n");
+    }
     server.close();
     process.exit(0);
   } catch (err) {
