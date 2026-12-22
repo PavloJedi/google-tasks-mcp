@@ -129,6 +129,12 @@ The secret in the path is the only protection: anyone with the URL can read and 
 
 ---
 
+## Telegram MCP
+
+The `telegram/` folder deploys a Telegram MCP server as a second Railway service (Root Directory `telegram`). See [telegram/README.md](telegram/README.md).
+
+---
+
 ## Example prompts for your agent
 
 ```
