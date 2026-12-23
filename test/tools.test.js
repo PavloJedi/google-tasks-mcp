@@ -10,6 +10,8 @@ import { createMcpServer } from "../src/server.js";
 import { setClient } from "../src/tasks-api.js";
 import { clientFor, startFakeGoogle } from "./helpers/fake-google.js";
 
+const daysAgo = (days) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
 let fake;
 let client;
 
@@ -33,7 +35,8 @@ beforeEach(() => {
   fake.state.tasks = [
     { id: "t1", title: "Open PR", status: "needsAction", due: "2026-03-05T00:00:00.000Z" },
     { id: "t2", title: "Write tests", status: "needsAction", due: "2026-03-06T00:00:00.000Z" },
-    { id: "t3", title: "Ship it", status: "completed", hidden: true },
+    { id: "t3", title: "Ship it", status: "completed", hidden: true, completed: daysAgo(1) },
+    { id: "t4", title: "Old one", status: "completed", hidden: true, completed: daysAgo(30) },
   ];
   fake.state.requests = [];
   fake.state.failWith = null;
@@ -133,7 +136,7 @@ test("delete_task removes only that task", async () => {
     deleted: true,
     taskId: "t1",
   });
-  assert.deepEqual(ids(fake.state.tasks), ["t2", "t3"]);
+  assert.deepEqual(ids(fake.state.tasks), ["t2", "t3", "t4"]);
 });
 
 test("move_task sends parent and previous", async () => {
@@ -164,9 +167,18 @@ test("list_task_lists returns more than one page of lists", async () => {
   assert.equal((await call("list_task_lists")).length, 120);
 });
 
-test("show_completed includes tasks completed in Google's own apps", async () => {
+test("show_completed adds the last 7 days, also from Google's own apps", async () => {
   const tasks = await call("list_tasks", { tasklist_id: "inbox", show_completed: true });
   assert.deepEqual(ids(tasks), ["t1", "t2", "t3"]);
+});
+
+test("completed_min reaches further back", async () => {
+  const tasks = await call("list_tasks", {
+    tasklist_id: "inbox",
+    show_completed: true,
+    completed_min: daysAgo(40).slice(0, 10),
+  });
+  assert.deepEqual(ids(tasks), ["t1", "t2", "t3", "t4"]);
 });
 
 test("due_min and due_max accept a plain date, both ends included", async () => {

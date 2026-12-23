@@ -14,7 +14,7 @@ It runs in two ways from the same code:
 | Tool | What it does |
 |------|--------------|
 | `list_task_lists` | Lists all task lists |
-| `list_tasks` | Lists tasks from a list (filters: `due_min`, `due_max`, `show_completed`) |
+| `list_tasks` | Lists tasks from a list (filters: `due_min`, `due_max`, `show_completed`, `completed_min`) |
 | `get_task` | Returns a single task by ID |
 | `create_task` | Creates a task (`title`, `notes`, `due`, `parent`) |
 | `update_task` | Updates any task field |
@@ -23,6 +23,8 @@ It runs in two ways from the same code:
 | `move_task` | Moves/reorders a task |
 
 Dates are plain days like `2026-03-01`, and `due_max` includes that day. Google Tasks keeps no time of day.
+
+`show_completed` adds tasks completed in the last 7 days. Pass `completed_min` to go further back.
 
 ---
 

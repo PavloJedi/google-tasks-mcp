@@ -73,25 +73,34 @@ export async function listTaskLists() {
 /**
  * List tasks in a task list.
  * @param {string} tasklistId - use "@default" for the default list
- * @param {object} opts - showCompleted, dueMin, dueMax (dates, both ends included)
+ * @param {object} opts - showCompleted, completedMin, dueMin, dueMax (dates, both ends included)
  */
 export async function listTasks(tasklistId = "@default", opts = {}) {
   const api = buildClient();
-  const showCompleted = opts.showCompleted ?? false;
-  const items = await listAll((pageToken) =>
-    api.tasks.list({
-      tasklist: tasklistId,
-      maxResults: 100,
-      pageToken,
-      showCompleted,
-      // Tasks completed in Google's own apps are "hidden", so without this
-      // showCompleted misses them.
-      showHidden: showCompleted,
-      dueMin: toTimestamp(opts.dueMin),
-      dueMax: toTimestamp(opts.dueMax, 1), // Google excludes the dueMax day itself
-    }),
-  );
-  return items.map(formatTask);
+  const list = (filter) =>
+    listAll((pageToken) =>
+      api.tasks.list({
+        tasklist: tasklistId,
+        maxResults: 100,
+        pageToken,
+        dueMin: toTimestamp(opts.dueMin),
+        dueMax: toTimestamp(opts.dueMax, 1), // Google excludes the dueMax day itself
+        ...filter,
+      }),
+    );
+
+  const open = await list({ showCompleted: false });
+  if (!opts.showCompleted) return open.map(formatTask);
+
+  // Google keeps completed tasks for years, so a full list can be too big for
+  // an agent to read. Without completedMin, return only the recent ones.
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const completed = await list({
+    showCompleted: true,
+    showHidden: true, // tasks completed in Google's own apps are "hidden"
+    completedMin: toTimestamp(opts.completedMin) || weekAgo,
+  });
+  return [...open, ...completed.filter((t) => t.status === "completed")].map(formatTask);
 }
 
 /**
