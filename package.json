@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node src/http.js",
     "stdio": "node src/index.js",
-    "auth": "node src/auth.js"
+    "auth": "node src/auth.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

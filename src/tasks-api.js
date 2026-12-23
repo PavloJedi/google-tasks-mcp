@@ -20,6 +20,11 @@ const CREDS_PATH = join(ROOT, ".credentials.json");
 //   2. Files (local): .credentials.json + .tokens.json (created by `npm run auth`)
 let cachedClient = null;
 
+/** Use a ready-made googleapis client instead of building one. Tests point it at a fake Google. */
+export function setClient(client) {
+  cachedClient = client;
+}
+
 function buildClient() {
   if (cachedClient) return cachedClient;
 
