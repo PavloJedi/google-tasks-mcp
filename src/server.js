@@ -51,12 +51,12 @@ const TOOLS = [
         due_min: {
           type: "string",
           description:
-            "ISO 8601 date — only return tasks due on or after this date.",
+            "Only return tasks due on or after this date, e.g. '2026-03-01'.",
         },
         due_max: {
           type: "string",
           description:
-            "ISO 8601 date — only return tasks due on or before this date.",
+            "Only return tasks due on or before this date, e.g. '2026-03-07'.",
         },
       },
       required: [],
@@ -90,7 +90,7 @@ const TOOLS = [
         due: {
           type: "string",
           description:
-            "Due date as ISO 8601 string, e.g. '2026-03-01T00:00:00.000Z'.",
+            "Due date, e.g. '2026-03-01'. Google Tasks keeps no time of day.",
         },
         parent: {
           type: "string",
@@ -110,7 +110,7 @@ const TOOLS = [
         task_id: { type: "string", description: "Task ID to update." },
         title: { type: "string", description: "New title." },
         notes: { type: "string", description: "New notes." },
-        due: { type: "string", description: "New due date (ISO 8601)." },
+        due: { type: "string", description: "New due date, e.g. '2026-03-01'." },
         status: {
           type: "string",
           enum: ["needsAction", "completed"],
@@ -168,6 +168,14 @@ const TOOLS = [
   },
 ];
 
+/** Throws if a required argument is missing or empty. The SDK doesn't check inputSchema. */
+function checkRequired(name, args) {
+  const tool = TOOLS.find((t) => t.name === name);
+  if (!tool) throw new Error(`Unknown tool: ${name}`);
+  const missing = tool.inputSchema.required.filter((key) => !args[key]);
+  if (missing.length) throw new Error(`Missing required argument: ${missing.join(", ")}`);
+}
+
 // ─── Server setup ─────────────────────────────────────────────────────────────
 export function createMcpServer() {
   const server = new Server(
@@ -182,9 +190,10 @@ export function createMcpServer() {
 
   // Handle tool calls
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args } = request.params;
+    const { name, arguments: args = {} } = request.params;
 
     try {
+      checkRequired(name, args);
       let result;
 
       switch (name) {
