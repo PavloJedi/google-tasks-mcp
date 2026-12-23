@@ -49,7 +49,7 @@ async function readBody(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    // Keep reading past the limit, otherwise the client gets a reset instead of the 413.
+    // Keep reading past the limit, otherwise the connection may reset before the client sees the 413.
     if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
   return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString("utf-8");

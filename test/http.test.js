@@ -106,6 +106,10 @@ test("one curl-style POST works without a handshake", async () => {
   const res = await post(`/mcp/${SECRET}`, JSON.stringify(PING));
   assert.equal(res.status, 200);
   assert.match(res.text, /list_task_lists/);
+
+  // The curl example from the README: a tool call with no arguments.
+  const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_task_lists" } };
+  assert.match((await post(`/mcp/${SECRET}`, JSON.stringify(call))).text, /Inbox/);
 });
 
 test("a wrong or missing secret is a 404", async () => {
