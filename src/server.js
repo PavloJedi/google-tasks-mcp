@@ -45,8 +45,14 @@ const TOOLS = [
         },
         show_completed: {
           type: "boolean",
-          description: "Include completed tasks. Default: false.",
+          description:
+            "Also return tasks completed in the last 7 days, or since completed_min. Default: false.",
           default: false,
+        },
+        completed_min: {
+          type: "string",
+          description:
+            "With show_completed: return tasks completed on or after this date, e.g. '2026-03-01'.",
         },
         due_min: {
           type: "string",
@@ -204,6 +210,7 @@ export function createMcpServer() {
         case "list_tasks":
           result = await listTasks(args.tasklist_id || "@default", {
             showCompleted: args.show_completed,
+            completedMin: args.completed_min,
             dueMin: args.due_min,
             dueMax: args.due_max,
           });

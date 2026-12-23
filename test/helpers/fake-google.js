@@ -60,10 +60,12 @@ export async function startFakeGoogle() {
     if (method === "GET" && !taskId) {
       const dueMin = query.get("dueMin") && day(query.get("dueMin"));
       const dueMax = query.get("dueMax") && day(query.get("dueMax"));
+      const completedMin = query.get("completedMin");
       return page(
         state.tasks.filter((t) => {
           if (t.status === "completed" && query.get("showCompleted") === "false") return false;
           if (t.hidden && query.get("showHidden") !== "true") return false;
+          if (completedMin && !(t.completed && t.completed >= completedMin)) return false;
           if (dueMin && !(t.due && day(t.due) >= dueMin)) return false;
           if (dueMax && !(t.due && day(t.due) < dueMax)) return false;
           return true;
