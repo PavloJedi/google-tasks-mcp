@@ -21,6 +21,7 @@ import { createMcpServer } from "./server.js";
 
 const PORT = Number(process.env.PORT) || 3000;
 const SECRET = process.env.MCP_SECRET || "";
+const MAX_BODY_BYTES = 1_000_000;
 
 if (SECRET.length < 32) {
   console.error("❌ MCP_SECRET is missing or shorter than 32 characters. Refusing to start.");
@@ -38,20 +39,30 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+function sendRpcError(res, status, code, message) {
+  sendJson(res, status, { jsonrpc: "2.0", error: { code, message }, id: null });
+}
+
+/** Returns the body as a string, or null if it is over the limit. */
 async function readBody(req) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1_000_000) throw new Error("Body too large");
-    chunks.push(chunk);
+    // Keep reading past the limit, otherwise the connection may reset before the client sees the 413.
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
-  const raw = Buffer.concat(chunks).toString("utf-8");
-  return raw ? JSON.parse(raw) : undefined;
+  return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString("utf-8");
 }
 
 const httpServer = createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
+  let url;
+  try {
+    url = new URL(req.url, "http://localhost");
+  } catch {
+    // Paths like "//" don't parse. Uncaught, this would stop the whole process.
+    return sendJson(res, 400, { error: "Bad request" });
+  }
 
   if (url.pathname === "/health") return sendJson(res, 200, { ok: true });
 
@@ -59,16 +70,19 @@ const httpServer = createServer(async (req, res) => {
   if (!match || !secretMatches(match[1])) return sendJson(res, 404, { error: "Not found" });
 
   // Stateless mode: one server + transport per request, no sessions.
-  if (req.method !== "POST") {
-    return sendJson(res, 405, {
-      jsonrpc: "2.0",
-      error: { code: -32000, message: "Method not allowed." },
-      id: null,
-    });
-  }
+  if (req.method !== "POST") return sendRpcError(res, 405, -32000, "Method not allowed.");
 
   try {
-    const body = await readBody(req);
+    const raw = await readBody(req);
+    if (raw === null) return sendRpcError(res, 413, -32000, "Request body is too large.");
+
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return sendRpcError(res, 400, -32700, "Parse error: the body is not valid JSON.");
+    }
+
     const server = createMcpServer();
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
@@ -79,13 +93,7 @@ const httpServer = createServer(async (req, res) => {
     await transport.handleRequest(req, res, body);
   } catch (err) {
     console.error("MCP request failed:", err.message);
-    if (!res.headersSent) {
-      sendJson(res, 500, {
-        jsonrpc: "2.0",
-        error: { code: -32603, message: "Internal server error" },
-        id: null,
-      });
-    }
+    if (!res.headersSent) sendRpcError(res, 500, -32603, "Internal server error");
   }
 });
 

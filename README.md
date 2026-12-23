@@ -1,19 +1,69 @@
 # google-tasks-mcp
 
+[![CI](https://github.com/PavloJedi/google-tasks-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/PavloJedi/google-tasks-mcp/actions/workflows/ci.yml)
+
 MCP server for the Google Tasks API. It allows any AI agent (Claude, Cursor, and others) to read, create, update, and delete tasks via Google Tasks.
+
+It runs in two ways from the same code:
+
+- **Locally over stdio** for Claude Desktop, Claude Code, Cursor and other agents on your computer.
+- **Remotely over HTTP** as a Claude custom connector, so it also works on the web and on a phone.
 
 ## Tools
 
 | Tool | What it does |
 |------|--------------|
 | `list_task_lists` | Lists all task lists |
-| `list_tasks` | Lists tasks from a list (filters: date, status) |
+| `list_tasks` | Lists tasks from a list (filters: `due_min`, `due_max`, `show_completed`) |
 | `get_task` | Returns a single task by ID |
 | `create_task` | Creates a task (`title`, `notes`, `due`, `parent`) |
 | `update_task` | Updates any task field |
 | `complete_task` | Marks a task as completed |
 | `delete_task` | Permanently deletes a task |
 | `move_task` | Moves/reorders a task |
+
+Dates are plain days like `2026-03-01`, and `due_max` includes that day. Google Tasks keeps no time of day.
+
+---
+
+## Example
+
+You ask your agent:
+
+> What do I have to finish by Friday? Add "Update the changelog" for Thursday.
+
+It reads the list with `list_tasks`:
+
+```json
+{ "tasklist_id": "@default", "due_max": "2026-03-06" }
+```
+
+```json
+[
+  {
+    "id": "dGFzay0x",
+    "title": "Open PR",
+    "notes": "",
+    "status": "needsAction",
+    "due": "2026-03-05T00:00:00.000Z",
+    "completed": null,
+    "parent": null,
+    "position": "00000000000000000000",
+    "updated": "2026-03-01T08:00:00.000Z",
+    "selfLink": "https://www.googleapis.com/tasks/v1/lists/..."
+  }
+]
+```
+
+Then it adds the new task with `create_task` and gets the same kind of object back:
+
+```json
+{ "title": "Update the changelog", "due": "2026-03-05" }
+```
+
+And it answers: "One task is due by Friday: Open PR, on Thursday. I added Update the changelog for Thursday too."
+
+If a call fails, the agent gets the reason as a tool error, for example `Error: Invalid date "tomorrow". Use YYYY-MM-DD, e.g. 2026-03-01.`
 
 ---
 
@@ -125,6 +175,15 @@ Then **Settings → Networking → Generate Domain**. Check `https://<domain>/he
 https://<domain>/mcp/<MCP_SECRET>
 ```
 
+To try it without an agent, call a tool with `curl`:
+
+```bash
+curl "https://<domain>/mcp/<MCP_SECRET>" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_task_lists"}}'
+```
+
 The secret in the path is the only protection: anyone with the URL can read and edit your tasks. Keep it private; to revoke, change `MCP_SECRET`.
 
 ---
@@ -146,6 +205,22 @@ The `telegram/` folder deploys a Telegram MCP server as a second Railway service
 
 ---
 
+## Tests
+
+```bash
+npm install
+npm test
+```
+
+No Google account is needed: the tests run a small fake Google Tasks API (`test/helpers/fake-google.js`) and call it through the real `googleapis` client.
+
+- `test/tools.test.js` calls every tool through an MCP client, including paging, dates, missing arguments and Google errors.
+- `test/http.test.js` starts `src/http.js` as a real process and checks the secret, bad requests and a full MCP session.
+
+GitHub Actions runs them on Node 18, 20, 22 and 24 for every pull request.
+
+---
+
 ## Project structure
 
 ```
@@ -156,9 +231,12 @@ google-tasks-mcp/
 │   ├── http.js           — HTTP entry (remote deploy)
 │   ├── auth.js           — OAuth2 one-time setup
 │   └── tasks-api.js      — Google Tasks API wrapper
+├── test/                 — tests + fake Google Tasks API
+├── deploy/               — boot script for Railway without a GitHub link
+├── telegram/             — Telegram MCP, a separate service
+├── .github/workflows/    — CI
 ├── .credentials.json     — (gitignored) your OAuth credentials
 ├── .tokens.json          — (gitignored) access + refresh tokens
-├── .credentials.example.json
 ├── .gitignore
 └── package.json
 ```

@@ -20,6 +20,11 @@ const CREDS_PATH = join(ROOT, ".credentials.json");
 //   2. Files (local): .credentials.json + .tokens.json (created by `npm run auth`)
 let cachedClient = null;
 
+/** Use a ready-made googleapis client instead of building one. Tests point it at a fake Google. */
+export function setClient(client) {
+  cachedClient = client;
+}
+
 function buildClient() {
   if (cachedClient) return cachedClient;
 
@@ -57,8 +62,8 @@ function buildClient() {
 /** List all task lists */
 export async function listTaskLists() {
   const api = buildClient();
-  const res = await api.tasklists.list({ maxResults: 100 });
-  return (res.data.items || []).map((l) => ({
+  const items = await listAll((pageToken) => api.tasklists.list({ maxResults: 100, pageToken }));
+  return items.map((l) => ({
     id: l.id,
     title: l.title,
     updated: l.updated,
@@ -68,19 +73,25 @@ export async function listTaskLists() {
 /**
  * List tasks in a task list.
  * @param {string} tasklistId - use "@default" for the default list
- * @param {object} opts - showCompleted, showHidden, dueMin, dueMax (ISO strings)
+ * @param {object} opts - showCompleted, dueMin, dueMax (dates, both ends included)
  */
 export async function listTasks(tasklistId = "@default", opts = {}) {
   const api = buildClient();
-  const res = await api.tasks.list({
-    tasklist: tasklistId,
-    maxResults: 100,
-    showCompleted: opts.showCompleted ?? false,
-    showHidden: opts.showHidden ?? false,
-    dueMin: opts.dueMin,
-    dueMax: opts.dueMax,
-  });
-  return (res.data.items || []).map(formatTask);
+  const showCompleted = opts.showCompleted ?? false;
+  const items = await listAll((pageToken) =>
+    api.tasks.list({
+      tasklist: tasklistId,
+      maxResults: 100,
+      pageToken,
+      showCompleted,
+      // Tasks completed in Google's own apps are "hidden", so without this
+      // showCompleted misses them.
+      showHidden: showCompleted,
+      dueMin: toTimestamp(opts.dueMin),
+      dueMax: toTimestamp(opts.dueMax, 1), // Google excludes the dueMax day itself
+    }),
+  );
+  return items.map(formatTask);
 }
 
 /**
@@ -95,14 +106,14 @@ export async function getTask(tasklistId, taskId) {
 /**
  * Create a new task.
  * @param {string} tasklistId
- * @param {object} task - { title, notes, due (ISO date string), parent (taskId) }
+ * @param {object} task - { title, notes, due (date), parent (taskId) }
  */
 export async function createTask(tasklistId = "@default", task) {
   const api = buildClient();
   const body = {
     title: task.title,
     notes: task.notes,
-    due: task.due, // e.g. "2026-03-01T00:00:00.000Z"
+    due: toTimestamp(task.due),
     status: "needsAction",
   };
   const params = { tasklist: tasklistId, requestBody: body };
@@ -122,7 +133,7 @@ export async function updateTask(tasklistId, taskId, updates) {
   const body = {};
   if (updates.title !== undefined) body.title = updates.title;
   if (updates.notes !== undefined) body.notes = updates.notes;
-  if (updates.due !== undefined) body.due = updates.due;
+  if (updates.due !== undefined) body.due = toTimestamp(updates.due);
   if (updates.status !== undefined) body.status = updates.status;
   if (updates.status === "completed") body.completed = new Date().toISOString();
   const res = await api.tasks.patch({ tasklist: tasklistId, task: taskId, requestBody: body });
@@ -160,6 +171,35 @@ export async function moveTask(tasklistId, taskId, opts = {}) {
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+/** Follows nextPageToken until the last page and returns all items. */
+async function listAll(fetchPage) {
+  const items = [];
+  let pageToken;
+  do {
+    const { data } = await fetchPage(pageToken);
+    items.push(...(data.items || []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return items;
+}
+
+/**
+ * Turns "2026-03-01" or a full timestamp into the midnight UTC timestamp Google
+ * expects. Google keeps only the date, so the day is taken as written.
+ */
+function toTimestamp(value, addDays = 0) {
+  if (!value) return value;
+  const [, day] = /^(\d{4}-\d{2}-\d{2})(T.*)?$/.exec(value) || [];
+  const date = new Date(`${day}T00:00:00.000Z`);
+  // The second check catches dates like 2026-02-31, which JS rolls over to March.
+  if (Number.isNaN(date.getTime()) || !date.toISOString().startsWith(day)) {
+    throw new Error(`Invalid date "${value}". Use YYYY-MM-DD, e.g. 2026-03-01.`);
+  }
+  date.setUTCDate(date.getUTCDate() + addDays);
+  return date.toISOString();
+}
+
 function formatTask(t) {
   return {
     id: t.id,
